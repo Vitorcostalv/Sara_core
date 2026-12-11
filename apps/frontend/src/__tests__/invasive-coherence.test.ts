@@ -27,7 +27,7 @@ describe("invasive scenario coherence", () => {
   it("shows the invader and selectable phases in the population timeline", () => {
     expect(invasiveSource).toContain('className="invasive-phase-tabs"');
     expect(invasiveSource).toContain("{result.invaderProfile.displayName}");
-    expect(invasiveSource).toContain("{phase.invaderPop}");
+    expect(invasiveSource).toContain('aria-label="Percorrer fases projetadas"');
   });
 
   it("keeps invasion details compact until the user requests them", () => {

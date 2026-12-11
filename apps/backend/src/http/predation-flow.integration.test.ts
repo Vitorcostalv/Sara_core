@@ -129,6 +129,9 @@ test("Full flow: API → local PostgreSQL → predation projection → validated
       if (!data.invaderProfile.survives) assert.ok(data.establishmentPlausibility.score < 50, "establishment score contradicts projected failure");
       const ids = new Set([...data.nativeSpecies.map((s) => s.id), data.invader.id]);
       for (const link of data.predationDynamics.network) { assert.ok(ids.has(link.predatorId)); assert.ok(ids.has(link.preyId)); }
+      if (locationText === "cerrado") {
+        assert.deepEqual(data.predationDynamics.regulators, [], `${speciesText}: a dieta nativa não registra a espécie introduzida`);
+      }
       for (const [index, phase] of data.phases.entries()) {
         assert.equal(phase.invaderPop, data.predationDynamics.snapshots[index]!.populations[data.invader.id]);
         for (const native of data.nativeSpecies) assert.ok(native.populationTarget + phase.nativeDeltas[native.id]! >= 0);

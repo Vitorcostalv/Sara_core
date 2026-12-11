@@ -10,7 +10,7 @@ import type {
   TerrainCell,
 } from "../../services/api/ecology";
 import { buildCompactFaunaGrid, TerrainView } from "./EcologyTerrainSection";
-import { speciesForInvasionPhase } from "./invasivePhase";
+import { differenceFromControl, speciesForInvasionPhase, speciesForOfflineInvasionPhase } from "./invasivePhase";
 import { EcologyForecastSection } from "./EcologyForecastSection";
 import type { FaunaEvent } from "./FaunaLayer";
 import { getOfflineInvasiveSnapshot, saveLastScenario } from "../../demo/offline";
@@ -228,9 +228,26 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
   }, [initialScenario]);
 
   const phase = result?.phases[phaseIndex];
-  const phaseSpecies = useMemo(() => speciesForInvasionPhase(
-    faunaSpecies, result?.invader.id ?? "", phase,
-  ), [faunaSpecies, result?.invader.id, phase]);
+  const projection = result?.predationDynamics;
+  const phaseSnapshot = projection?.snapshots[phaseIndex];
+  const finalSnapshot = projection?.snapshots.at(-1);
+  const offlinePhase = offlineDisclosure && !projection?.snapshots.length ? phase : undefined;
+  const phaseSpecies = useMemo(() => {
+    if (phaseSnapshot) return speciesForInvasionPhase(faunaSpecies, phaseSnapshot);
+    if (offlinePhase && result) return speciesForOfflineInvasionPhase(faunaSpecies, result.invader.id, offlinePhase);
+    return [];
+  }, [faunaSpecies, phaseSnapshot, offlinePhase, result]);
+  const speciesNames = useMemo(() => new Map(faunaSpecies.map((species) => [species.id, species.commonName])), [faunaSpecies]);
+  const predatorIds = [...new Set(projection?.network
+    .filter((link) => link.preyId === result?.invader.id)
+    .map((link) => link.predatorId))];
+  const invaderId = result?.invader.id;
+  const invaderPopulation = phaseSnapshot && invaderId
+    ? phaseSnapshot.populations[invaderId]
+    : offlinePhase?.invaderPop;
+  const nativeEntries = phaseSnapshot
+    ? Object.entries(phaseSnapshot.populations).filter(([id]) => id !== result?.invader.id)
+    : Object.entries(offlinePhase?.nativeDeltas ?? {});
   const impactById = useMemo(() => {
     const map = new Map<string, InvasiveScenarioResult["nativeImpacts"][number]>();
     for (const impact of result?.nativeImpacts ?? []) map.set(impact.speciesId, impact);
@@ -240,7 +257,7 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
 
   return (
     <div className="page-stack">
-      {initialScenario && result === initialScenario.result && !offlineDisclosure ? <p className="signal-message" role="status">Descrição interpretada como introdução de {initialScenario.speciesText}. O cenário abaixo mostra a explicação e as fases simuladas.</p> : null}
+      {initialScenario && result === initialScenario.result && !offlineDisclosure ? <p className="signal-message" role="status">Descrição interpretada como introdução de {initialScenario.speciesText}. O cenário abaixo mostra a explicação e as fases projetadas.</p> : null}
       <EcologyForecastSection />
       <style>{`
         .invasive-grid { display: grid; gap: 0.7rem; grid-template-columns: 1fr 1fr; }
@@ -550,28 +567,24 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
                         .filter(Boolean),
                     ),
                   ),
-                affectedSpecies: result.nativeImpacts.map((entry) => ({
-                  speciesId: entry.speciesId,
-                  commonName: entry.commonName,
-                  effect: EFFECT_LABEL[entry.effect] ?? entry.effect,
-                  populationDelta: entry.populationDelta,
-                })),
-                simulatedNotes:
-                  result.predationDynamics ? [
-                    "populações da fase calculadas pela rede alimentar",
-                    "movimento e fuga em habitats compatíveis",
-                  ] : result.simulationScope?.simulated ?? [
-                    "presenca visual da invasora",
-                    "interacao local com fauna nativa",
-                    "eventos de predacao e fuga",
-                  ],
-                explanationOnlyNotes:
-                  result.predationDynamics ? [
-                    "o avanço entre fases representa a mudança populacional",
-                    "mortalidade contínua fora da projeção não é aplicada",
-                  ] : result.simulationScope?.explanationOnly ?? [
-                    "efeitos ecossistemicos de longo prazo",
-                  ],
+                affectedSpecies: result.nativeImpacts.map((entry) => {
+                  const population = phaseSnapshot?.populations[entry.speciesId];
+                  const control = phaseSnapshot?.controlPopulations[entry.speciesId];
+                  const offlineDelta = offlinePhase?.nativeDeltas[entry.speciesId];
+                  return {
+                    speciesId: entry.speciesId,
+                    commonName: entry.commonName,
+                    effect: EFFECT_LABEL[entry.effect] ?? entry.effect,
+                    populationComparison: population !== undefined && control !== undefined
+                      ? differenceFromControl(population, control)
+                      : offlineDelta === undefined ? undefined : `variação demonstrativa ${offlineDelta}`,
+                  };
+                }),
+                simulatedNotes: [
+                  "populações da fase selecionada",
+                  "perseguição e fuga em habitats compatíveis",
+                ],
+                  explanationOnlyNotes: ["as mudanças populacionais são calculadas pela projeção"],
               }}
             />
           ) : null}
@@ -617,11 +630,11 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
             <section className="signal-panel">
               <div className="signal-panel__header">
                 <div>
-                  <h3>Linha do tempo do cenário</h3>
-                  <p>Selecione uma fase para comparar as populações projetadas.</p>
+                  <h3>Fases projetadas</h3>
+                  <p>Os segundos são marcos de apresentação. A cena 3D pode mostrar perseguição e fuga, sem executar abates nesta aba.</p>
                 </div>
               </div>
-              <div className="invasive-phase-tabs" aria-label="Fases da invasão">
+              <div className="invasive-phase-tabs" role="group" aria-label="Fases projetadas">
                 {result.phases.map((entry, index) => (
                   <button
                     key={`${entry.label}-${entry.tSeconds}`}
@@ -631,7 +644,7 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
                     onClick={() => setPhaseIndex(index)}
                   >
                     <strong>{entry.label}</strong>
-                    <small>t ~ {entry.tSeconds}s</small>
+                    <small>{entry.tSeconds} s</small>
                   </button>
                 ))}
               </div>
@@ -643,54 +656,64 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
                 step={1}
                 value={phaseIndex}
                 onChange={(e) => setPhaseIndex(Number(e.target.value))}
-                aria-label="Percorrer fases da invasão"
+                aria-label="Percorrer fases projetadas"
               />
               {phase ? (
                 <>
                   <div className="invasive-phase-head">
                     <strong>{phase.label}</strong>
-                    <span style={{ opacity: 0.7 }}>t ~ {phase.tSeconds}s</span>
+                    <span style={{ opacity: 0.7 }}>Marco de apresentação · {phase.tSeconds} s</span>
                   </div>
+                  {offlinePhase ? <p>A demo offline usa populações demonstrativas, sem cenário de controle.</p> : null}
+                  {!phaseSnapshot && !offlinePhase ? <p>Populações projetadas indisponíveis para esta fase.</p> : null}
                   <div className="invasive-population-labels">
                     <span>Espécie</span>
                     <span>População</span>
                   </div>
                   <div className="invasive-deltas">
-                    <div className="invasive-delta-row invasive-delta-row--invader">
-                      <span className="invasive-delta-row__name">
-                        <strong>{result.invaderProfile.displayName}</strong>
-                        <small>{result.invaderProfile.scenarioType === "hypothetical-introduction" ? "introdução hipotética" : "espécie invasora"}</small>
-                      </span>
-                      <span className="invasive-delta-row__value">
-                        {phase.invaderPop}
-                        <small>{phaseIndex === 0 ? "introduzidos" : `${phase.invaderPop - result.phases[0]!.invaderPop > 0 ? "+" : ""}${phase.invaderPop - result.phases[0]!.invaderPop} desde a introdução`}</small>
-                      </span>
-                    </div>
-                    {Object.entries(phase.nativeDeltas).length === 0 ? (
-                      <span style={{ fontSize: "0.84rem", opacity: 0.7 }}>
-                        Sem impacto projetado sobre os nativos nesta fase.
-                      </span>
-                    ) : (
-                      Object.entries(phase.nativeDeltas).map(([id, delta]) => {
-                        const impact = impactById.get(id);
-                        const baseline = impact?.baselinePopulation ?? Math.max(1, Math.abs(impact?.populationDelta ?? delta) * 3);
-                        const projectedPopulation = Math.max(0, baseline + delta);
-                        return (
-                          <div key={id} className="invasive-delta-row">
-                            <span className="invasive-delta-row__name">
-                              <strong>{impact?.commonName ?? id}</strong>
-                              <small>nativa · base {baseline}</small>
-                            </span>
-                            <span className="invasive-delta-row__value" style={{ color: delta < 0 ? "#b03a2e" : "#6d4b35" }}>
-                              {projectedPopulation}
-                              <small>{delta === 0 ? "sem alteração" : `${delta} nesta fase`}</small>
-                            </span>
-                          </div>
-                        );
-                      })
-                    )}
+                    {typeof invaderPopulation === "number" ? (
+                      <div className="invasive-delta-row invasive-delta-row--invader" data-species-id={result.invader.id}>
+                        <span className="invasive-delta-row__name">
+                          <strong>{result.invaderProfile.displayName}</strong>
+                          <small>{result.invaderProfile.scenarioType === "hypothetical-introduction" ? "introdução hipotética" : "espécie invasora"}</small>
+                        </span>
+                        <span className="invasive-delta-row__value">
+                          {invaderPopulation} {invaderPopulation === 1 ? "indivíduo" : "indivíduos"}
+                          {phaseSnapshot ? (
+                            <small>{differenceFromControl(invaderPopulation, phaseSnapshot.controlPopulations[result.invader.id] ?? 0)}</small>
+                          ) : null}
+                        </span>
+                      </div>
+                    ) : null}
+                    {nativeEntries.map(([id, value]) => {
+                      const impact = impactById.get(id);
+                      const control = phaseSnapshot?.controlPopulations[id];
+                      const population = phaseSnapshot
+                        ? value
+                        : Math.max(0, (impact?.baselinePopulation ?? 0) + value);
+                      return (
+                        <div key={id} className="invasive-delta-row" data-species-id={id}>
+                          <span className="invasive-delta-row__name">
+                            <strong>{speciesNames.get(id) ?? impact?.commonName ?? id}</strong>
+                            <small>nativa</small>
+                          </span>
+                          <span className="invasive-delta-row__value">
+                            {population} {population === 1 ? "indivíduo" : "indivíduos"}
+                            {control !== undefined ? <small>{differenceFromControl(population, control)}</small> : null}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </>
+              ) : null}
+              {projection ? (
+                <p>
+                  <strong>Predadores da espécie introduzida</strong><br />
+                  <span>{predatorIds.length > 0
+                    ? predatorIds.map((id) => speciesNames.get(id) ?? id).join(", ")
+                    : "nenhum predador registrado na rede"}</span>
+                </p>
               ) : null}
             </section>
           </div>
@@ -747,7 +770,7 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
             <div className="signal-panel__header">
               <div>
                 <h3>Impacto sobre os nativos</h3>
-                <p>Efeito do invasor sobre cada espécie nativa do local.</p>
+                <p>Efeito da introdução sobre as espécies nativas na fase final.</p>
               </div>
             </div>
             {impactedNatives.length === 0 ? (
@@ -759,17 +782,24 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
               </div>
             ) : (
               <div className="summary-list">
-                {impactedNatives.map((impact) => (
-                  <div key={impact.speciesId}>
-                    <strong>{impact.commonName}</strong>
-                    <span>
-                      {EFFECT_LABEL[impact.effect] ?? impact.effect} · delta população {impact.populationDelta}
-                    </span>
-                    {impact.reason ? (
-                      <small className="invasive-impact-reason">Base da projeção: {impact.reason}</small>
-                    ) : null}
-                  </div>
-                ))}
+                {impactedNatives.map((impact) => {
+                  const population = finalSnapshot?.populations[impact.speciesId];
+                  const control = finalSnapshot?.controlPopulations[impact.speciesId];
+                  return (
+                    <div key={impact.speciesId}>
+                      <strong>{impact.commonName}</strong>
+                      <span>
+                        {EFFECT_LABEL[impact.effect] ?? impact.effect}
+                        {population !== undefined && control !== undefined
+                          ? ` · ${differenceFromControl(population, control)}`
+                          : offlinePhase ? ` · variação demonstrativa ${impact.populationDelta}` : null}
+                      </span>
+                      {impact.reason ? (
+                        <small className="invasive-impact-reason">Base da projeção: {impact.reason}</small>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>

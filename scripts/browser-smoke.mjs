@@ -87,6 +87,24 @@ try {
     }
     throw new Error(`Scene population did not match projection for ${id}: expected ${expected}`);
   };
+  const projectedPhase = async (data, index) => {
+    const snapshot = data.predationDynamics.snapshots[index];
+    const tab = page.locator(".invasive-phase-tab").nth(index);
+    const selectedAt = Date.now();
+    await tab.click();
+    assert.equal(await tab.getAttribute("aria-pressed"), "true");
+    for (const id of [data.invader.id, "capivara"]) {
+      const population = snapshot.populations[id];
+      const row = page.locator(`.invasive-delta-row[data-species-id="${id}"]`);
+      const shown = await row.locator(".invasive-delta-row__value").innerText();
+      assert.equal(shown.split("\n")[0], `${population} ${population === 1 ? "indivíduo" : "indivíduos"}`);
+      const delta = population - (snapshot.controlPopulations[id] ?? 0);
+      assert.equal(await row.locator(".invasive-delta-row__value small").innerText(),
+        `${delta < 0 ? "−" : delta > 0 ? "+" : ""}${Math.abs(delta)} vs. controle`);
+    }
+    await Promise.all([data.invader.id, "capivara"].map((id) =>
+      scenePopulation(id, snapshot.populations[id], selectedAt)));
+  };
   page.on("response", (response) => { if (response.status() >= 400) failures.push({ path: new URL(response.url()).pathname, status: response.status() }); });
   // A failed cold start must not silently load a cached demonstration.
   const failedStart = await context.newPage();
@@ -115,6 +133,10 @@ try {
   assert.equal(await page.locator("#invasive-species-select").inputValue(), "javali");
   assert.equal(await page.locator("#invasive-location-select").inputValue(), "cerrado");
   assert.equal(await page.getByTestId("offline-disclosure").count(), 0);
+  await page.getByRole("heading", { name: "Fases projetadas" }).waitFor();
+  await page.getByText("nenhum predador registrado na rede", { exact: true }).waitFor();
+  await projectedPhase(introduced.result, 1);
+  await projectedPhase(introduced.result, 0);
   await page.screenshot({path:resolve(artifacts,"invasion-from-description.png"),fullPage:true});
   await page.getByText("Previsão com observações", { exact: true }).click();
   await page.locator("#forecast-observations").fill("{invalid-json");
@@ -150,21 +172,38 @@ try {
   await page.locator("canvas").first().waitFor();
   assert.ok(data.nativeSpecies.length > 0);
   assert.equal(data.predationReasoning.source, "rules");
-  const finalSelectedAt = Date.now();
-  await page.locator(".invasive-phase-tab").last().click();
-  assert.equal(await page.locator(".invasive-phase-tab").last().getAttribute("aria-pressed"), "true");
-  const shown = await page.locator(".invasive-delta-row--invader .invasive-delta-row__value").innerText();
-  assert.ok(shown.trim().startsWith(String(data.phases.at(-1).invaderPop)));
-  await scenePopulation(data.invader.id, data.phases.at(-1).invaderPop, finalSelectedAt);
+  await projectedPhase(data, 1);
+  await projectedPhase(data, 0);
+  await projectedPhase(data, data.phases.length - 1);
   await delay(6500); // exceeds the old five-second respawn interval
-  assert.equal(diagnostics.at(-1).preyCounts[data.invader.id], data.phases.at(-1).invaderPop);
+  assert.equal(diagnostics.at(-1).preyCounts[data.invader.id], data.predationDynamics.snapshots.at(-1).populations[data.invader.id]);
   await page.locator("canvas").first().screenshot({ path: resolve(artifacts, "scene-local.png") });
   await page.screenshot({ path: resolve(artifacts, "predation-local.png"), fullPage: true });
-  const restoredAt = Date.now();
-  await page.locator(".invasive-phase-tab").first().click();
-  assert.equal(await page.locator(".invasive-phase-tab").first().getAttribute("aria-pressed"), "true");
-  await scenePopulation(data.invader.id, data.phases[0].invaderPop, restoredAt);
-  // A second scenario exercises the failure path through the real UI and API.
+  await projectedPhase(data, 0);
+
+  // A projected zero must win over the old baseline-plus-delta calculation, which yields one.
+  const fixture = structuredClone(data);
+  const nativeId = "capivara";
+  fixture.nativeSpecies.find((species) => species.id === nativeId).populationTarget = 2;
+  fixture.nativeImpacts.find((impact) => impact.speciesId === nativeId).baselinePopulation = 2;
+  fixture.predationDynamics.snapshots[0].populations[nativeId] = 2;
+  fixture.predationDynamics.snapshots[0].controlPopulations[nativeId] = 2;
+  fixture.predationDynamics.snapshots.at(-1).populations[nativeId] = 0;
+  fixture.predationDynamics.snapshots.at(-1).controlPopulations[nativeId] = 1;
+  fixture.phases.at(-1).nativeDeltas[nativeId] = -1;
+  await page.route(`${api}/ecology/invasive`, (route) => route.fulfill({
+    json: { data: fixture }, headers: { "access-control-allow-origin": web },
+  }), { times: 1 });
+  const fixtureResponse = page.waitForResponse((r) => r.url() === `${api}/ecology/invasive` && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Simular cenário selecionado" }).click();
+  assert.equal((await fixtureResponse).status(), 200);
+  await projectedPhase(fixture, 0);
+  await projectedPhase(fixture, fixture.phases.length - 1);
+  const finalNativeRow = page.locator(`.invasive-delta-row[data-species-id="${nativeId}"] .invasive-delta-row__value`);
+  assert.equal(await finalNativeRow.innerText(), "0 indivíduos\n−1 vs. controle");
+  await projectedPhase(fixture, 0);
+
+  // Exercise the failure path through the real UI and API.
   await page.locator("#invasive-location-select").selectOption("antartida");
   const incompatibleResponse = page.waitForResponse((r) => r.url() === `${api}/ecology/invasive` && r.request().method() === "POST");
   await page.getByRole("button", { name: "Simular cenário selecionado" }).click();
@@ -197,7 +236,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(failures, []);
   await writeFile(resolve(artifacts, "browser-result.json"), JSON.stringify({
-    checked: ["local API and PostgreSQL", "observational forecast and export", "invalid JSON recovery", "3D canvas", "phase population", "phase reversal", "incompatible habitat", "no JS exceptions or HTTP errors"],
+    checked: ["local API and PostgreSQL", "observational forecast and export", "invalid JSON recovery", "3D canvas", "forward and backward phases for lion and boar in Cerrado", "absolute native zero against control one in the panel and scene", "incompatible habitat", "no JS exceptions or HTTP errors"],
     errors, failures, sceneCountsChecked: true, noRespawnAfter6500ms: true,
     outcomes: [data.predationDynamics.outcome, incompatible.predationDynamics.outcome],
   }, null, 2));

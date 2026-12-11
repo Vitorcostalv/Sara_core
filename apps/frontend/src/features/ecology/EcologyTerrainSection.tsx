@@ -310,7 +310,7 @@ interface InvasiveOverlayData {
     speciesId: string;
     commonName: string;
     effect: string;
-    populationDelta?: number;
+    populationComparison?: string;
   }>;
   simulatedNotes?: string[];
   explanationOnlyNotes?: string[];
@@ -3167,7 +3167,7 @@ function InvasiveImpactOverlay({
                 <strong>{entry.commonName}</strong>
                 <span>
                   {invasiveEffectLabel(entry.effect)}
-                  {typeof entry.populationDelta === "number" ? ` · delta ${entry.populationDelta}` : ""}
+                  {entry.populationComparison ? ` · ${entry.populationComparison}` : ""}
                 </span>
               </li>
             ))}

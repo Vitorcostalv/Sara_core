@@ -561,7 +561,7 @@ test("Bioinvasion community: all selectable terrain scenarios have an ecological
   }
 });
 
-test("Bioinvasion community: balances food support and lets capable native predators defend", () => {
+test("Bioinvasion community: balances food support and reuses only catalogued prey links", () => {
   const grid = terrainGeneratorService.generate({
     width: 24,
     height: 18,
@@ -595,8 +595,19 @@ test("Bioinvasion community: balances food support and lets capable native preda
       .reduce((sum, id) => sum + (result.nativeSpecies.find((species) => species.id === id)?.populationTarget ?? 0), 0);
     assert.ok(preyCapacity > 0 || hunter.preySpeciesIds.includes(invader.id));
   }
-  assert.ok(result.defenses.some((defense) => defense.response === "predation"));
-  assert.ok(result.nativeSpecies.some((species) => species.preySpeciesIds.includes(invader.id)));
+  const predators = result.nativeSpecies.filter((species) => species.preySpeciesIds.includes(invader.id));
+  assert.ok(predators.some((species) => species.id === "onca-pintada"));
+  assert.ok(predators.every((species) =>
+    species.preySpeciesIds.some((id) => getCatalogSpecies(id)?.scientificName === invader.scientificName)));
+  assert.deepEqual(result.defenses.filter((defense) => defense.response === "predation").map((defense) => defense.speciesId),
+    predators.map((species) => species.id));
+
+  const unlistedTaxon = { ...invader, scientificName: "Panthera leo" };
+  const withoutPredators = invasionCommunityService.consolidate({
+    terrain: grid, intendedBiome: "cerrado", natives, invader: unlistedTaxon, survives: true,
+  });
+  assert.ok(withoutPredators.nativeSpecies.every((species) => !species.preySpeciesIds.includes(unlistedTaxon.id)));
+  assert.ok(withoutPredators.defenses.every((defense) => defense.response !== "predation"));
 });
 
 test("Bioinvasion community: intended Antarctic biome recovers its marine food web from a land-dominant grid", () => {

@@ -4,7 +4,6 @@ import {
   type TerrainPromptResult,
 } from "../llm/ecological-terrain-prompt.service";
 import { faunaDefinitionService } from "./fauna-definition.service";
-import { getCatalogSpecies } from "./fauna-definition.service";
 import { projectPredationScenario } from "./predation-dynamics.service";
 import { predationReasoningService } from "../llm/predation-reasoning.service";
 import type { PredationProjection, PredationReasoning } from "@sara/shared-types";
@@ -999,15 +998,7 @@ export class InvasiveScenarioService {
       predation: predationFor(profile.category, consolidatedPredatedIds),
     };
 
-    const nativeSpecies = community.nativeSpecies.map((native) => {
-      // Reuse an existing catalog edge only when the introduced species is the same
-      // taxon as its declared prey. Never infer a predator from its size/category.
-      const eatsInvader = native.preySpeciesIds.some((id) =>
-        getCatalogSpecies(id)?.scientificName === invader.scientificName);
-      if (!eatsInvader) return native;
-      const preySpeciesIds = [...new Set([...native.preySpeciesIds, invader.id])];
-      return { ...native, preySpeciesIds, diet: [...preySpeciesIds] };
-    });
+    const nativeSpecies = community.nativeSpecies;
     const resourceAssessment = resourceAvailabilityEvaluator.assessFromGrid(terrainResult.terrain, nativeSpecies);
     const predationDynamics = projectPredationScenario({
       natives: nativeSpecies, invader, habitatCompatible: survives, resources: resourceAssessment.resourceBase,

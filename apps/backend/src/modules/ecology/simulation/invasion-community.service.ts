@@ -1,4 +1,4 @@
-import { faunaDefinitionService, type SpeciesDefinition } from "./fauna-definition.service";
+import { faunaDefinitionService, getCatalogSpecies, type SpeciesDefinition } from "./fauna-definition.service";
 import {
   resourceAvailabilityEvaluator,
   type ResourceBaseAssessment,
@@ -143,17 +143,13 @@ export class InvasionCommunityService {
     if (input.survives) {
       nativeSpecies = nativeSpecies.map((species) => {
         const massRatio = species.mass / Math.max(0.1, input.invader.mass);
-        const isNativeHunter = species.preySpeciesIds.length > 0 && species.feedingStrategy === "carnivore";
-        if (isNativeHunter && massRatio >= 0.65) {
+        const eatsIntroducedTaxon = species.preySpeciesIds.some((id) =>
+          getCatalogSpecies(id)?.scientificName === input.invader.scientificName);
+        if (eatsIntroducedTaxon) {
           const strength = massRatio >= 1.15 ? "high" : massRatio >= 0.85 ? "moderate" : "low";
-          defenses.push({ speciesId: species.id, commonName: species.commonName, response: "predation", strength, reason: "Predador nativo com porte e agressividade suficientes para contestar ou predar o invasor." });
-          const preySpeciesIds = Array.from(new Set([...species.preySpeciesIds, input.invader.id]));
-          return {
-            ...species,
-            diet: preySpeciesIds,
-            preySpeciesIds,
-            predation: species.predation ? { ...species.predation, preyPreference: { ...(species.predation.preyPreference ?? {}), [input.invader.id]: 0.8 } } : species.predation,
-          };
+          defenses.push({ speciesId: species.id, commonName: species.commonName, response: "predation", strength, reason: "A dieta catalogada inclui uma presa do mesmo táxon da espécie introduzida." });
+          const preySpeciesIds = [...species.preySpeciesIds, input.invader.id];
+          return { ...species, diet: [...preySpeciesIds], preySpeciesIds };
         }
         if (species.category === input.invader.category && species.mass >= input.invader.mass * 0.45) {
           defenses.push({ speciesId: species.id, commonName: species.commonName, response: "competition", strength: massRatio >= 0.9 ? "moderate" : "low", reason: "Ocupa nicho semelhante e pode reduzir o acesso do invasor a alimento ou territorio." });
