@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "git": { "deploymentEnabled": { "feat/sara-article-library": false } },
   "installCommand": "npm ci --no-audit --no-fund",
   "buildCommand": "npm run build:web",
   "outputDirectory": "apps/frontend/dist",
@@ -12,7 +13,8 @@
   },
   "rewrites": [
     { "source": "/api/v1/:path*", "destination": "/api?__sara_path=:path*" },
-    { "source": "/ecology", "destination": "/index.html" }
+    { "source": "/ecology", "destination": "/index.html" },
+    { "source": "/artigos", "destination": "/index.html" }
   ],
   "headers": [
     {
