@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-12T22:04:34.141Z",
+  "inputs": "benchmarks/biome-classifier/cases.v1.json",
+  "notes": [
+    "Same 20 Portuguese prompts are evaluated by catalog keyword matching and, when explicitly requested, Qwen.",
+    "A keyword miss is not a request for clarification. The actual hybrid may fall back to a default; this script compares the standalone matcher and an experimental Qwen prompt, not the hosted hybrid.",
+    "Qwen is not contacted on page loads, tests, or CI. Run node scripts/benchmark-biome-classifier.cjs --qwen on demand.",
+    "This benchmark prompt allows a clarification response for evaluation; production's Qwen classifier still uses its existing catalog schema."
+  ],
+  "methods": {
+    "keywords": {
+      "status": "completed",
+      "summary": {
+        "correct": 16,
+        "error": 0,
+        "noMatch": 4,
+        "clarification": 0,
+        "latencyMs": {
+          "measured": 20,
+          "mean": 0.197,
+          "median": 0.156
+        }
+      },
+      "results": [
+        {
+          "id": "pt-01",
+          "expected": "amazonia",
+          "actual": "amazonia",
+          "outcome": "correct",
+          "latencyMs": 0.461
+        },
+        {
+          "id": "pt-02",
+          "expected": "cerrado",
+          "actual": "cerrado",
+          "outcome": "correct",
+          "latencyMs": 0.19
+        },
+        {
+          "id": "pt-03",
+          "expected": "pantanal",
+          "actual": "pantanal",
+          "outcome": "correct",
+          "latencyMs": 0.121
+        },
+        {
+          "id": "pt-04",
+          "expected": "caatinga",
+          "actual": "caatinga",
+          "outcome": "correct",
+          "latencyMs": 0.14
+        },
+        {
+          "id": "pt-05",
+          "expected": "mata-atlantica",
+          "actual": "mata-atlantica",
+          "outcome": "correct",
+          "latencyMs": 0.124
+        },
+        {
+          "id": "pt-06",
+          "expected": "pampa",
+          "actual": "pampa",
+          "outcome": "correct",
+          "latencyMs": 0.13
+        },
+        {
+          "id": "pt-07",
+          "expected": "mangue",
+          "actual": "mangue",
+          "outcome": "correct",
+          "latencyMs": 0.115
+        },
+        {
+          "id": "pt-08",
+          "expected": "oceano",
+          "actual": "oceano",
+          "outcome": "correct",
+          "latencyMs": 0.765
+        },
+        {
+          "id": "pt-09",
+          "expected": "montanha-nevada",
+          "actual": "montanha-nevada",
+          "outcome": "correct",
+          "latencyMs": 0.178
+        },
+        {
+          "id": "pt-10",
+          "expected": "montanha",
+          "actual": "montanha",
+          "outcome": "correct",
+          "latencyMs": 0.156
+        },
+        {
+          "id": "pt-11",
+          "expected": "tundra",
+          "actual": "tundra",
+          "outcome": "correct",
+          "latencyMs": 0.125
+        },
+        {
+          "id": "pt-12",
+          "expected": "taiga",
+          "actual": "taiga",
+          "outcome": "correct",
+          "latencyMs": 0.142
+        },
+        {
+          "id": "pt-13",
+          "expected": "floresta-temperada",
+          "actual": "floresta-temperada",
+          "outcome": "correct",
+          "latencyMs": 0.136
+        },
+        {
+          "id": "pt-14",
+          "expected": "deserto",
+          "actual": "deserto",
+          "outcome": "correct",
+          "latencyMs": 0.108
+        },
+        {
+          "id": "pt-15",
+          "expected": "deserto-frio",
+          "actual": "deserto-frio",
+          "outcome": "correct",
+          "latencyMs": 0.113
+        },
+        {
+          "id": "pt-16",
+          "expected": "caverna",
+          "actual": "caverna",
+          "outcome": "correct",
+          "latencyMs": 0.216
+        },
+        {
+          "id": "pt-17",
+          "expected": "clarification",
+          "actual": "no-match",
+          "outcome": "no-match",
+          "latencyMs": 0.188
+        },
+        {
+          "id": "pt-18",
+          "expected": "clarification",
+          "actual": "no-match",
+          "outcome": "no-match",
+          "latencyMs": 0.174
+        },
+        {
+          "id": "pt-19",
+          "expected": "clarification",
+          "actual": "no-match",
+          "outcome": "no-match",
+          "latencyMs": 0.192
+        },
+        {
+          "id": "pt-20",
+          "expected": "clarification",
+          "actual": "no-match",
+          "outcome": "no-match",
+          "latencyMs": 0.173
+        }
+      ]
+    },
+    "qwen": {
+      "status": "not-run",
+      "reason": "Qwen só é chamado explicitamente com --qwen."
+    }
+  }
+}

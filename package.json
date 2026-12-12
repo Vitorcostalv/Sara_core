@@ -29,6 +29,8 @@
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present && node --test scripts/local-gateway.test.mjs",
     "test:frontend": "npm run test -w @sara/frontend",
+    "benchmark:biomes": "npm run build -w @sara/backend && node scripts/benchmark-biome-classifier.cjs",
+    "benchmark:biomes:qwen": "npm run build -w @sara/backend && node scripts/benchmark-biome-classifier.cjs --qwen",
     "android:sync": "npm run cap:sync -w @sara/frontend",
     "android:open": "npm run cap:open -w @sara/frontend",
     "android:apk": "npm run apk:debug -w @sara/frontend",

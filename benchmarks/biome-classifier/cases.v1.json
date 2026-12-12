@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "task": "classificação de bioma a partir de descrição em português",
+  "cases": [
+    { "id": "pt-01", "prompt": "Quero montar uma mata amazônica úmida, quente e cortada por rios.", "expected": "amazonia" },
+    { "id": "pt-02", "prompt": "Um campo de savana brasileira com estação seca: o Cerrado.", "expected": "cerrado" },
+    { "id": "pt-03", "prompt": "Planície do Pantanal, com alagamentos sazonais e muita fauna.", "expected": "pantanal" },
+    { "id": "pt-04", "prompt": "Sertão nordestino seco, de vegetação adaptada à falta de chuva.", "expected": "caatinga" },
+    { "id": "pt-05", "prompt": "Floresta costeira brasileira, úmida e biodiversa: Mata Atlântica.", "expected": "mata-atlantica" },
+    { "id": "pt-06", "prompt": "Campos sulinos do Pampa, com gramíneas e clima subtropical.", "expected": "pampa" },
+    { "id": "pt-07", "prompt": "Manguezal na costa, raízes aéreas e água salobra.", "expected": "mangue" },
+    { "id": "pt-08", "prompt": "Mar aberto tropical com ilhas e peixes oceânicos.", "expected": "oceano" },
+    { "id": "pt-09", "prompt": "Montanhas nevadas e fauna alpina em relevo de alta altitude.", "expected": "montanha-nevada" },
+    { "id": "pt-10", "prompt": "Cordilheira alta, rochosa e sem neve permanente.", "expected": "montanha" },
+    { "id": "pt-11", "prompt": "Solo congelado com permafrost e planície sem árvores.", "expected": "tundra" },
+    { "id": "pt-12", "prompt": "Taiga boreal de coníferas, fria e extensa.", "expected": "taiga" },
+    { "id": "pt-13", "prompt": "Floresta temperada com estações bem marcadas e clima moderado.", "expected": "floresta-temperada" },
+    { "id": "pt-14", "prompt": "Deserto quente, árido e com pouca disponibilidade de água.", "expected": "deserto" },
+    { "id": "pt-15", "prompt": "Estepe fria e seca, parecida com o deserto da Patagônia.", "expected": "deserto-frio" },
+    { "id": "pt-16", "prompt": "Gruta subterrânea sem luz solar direta e com ambiente afótico.", "expected": "caverna" },
+    { "id": "pt-17", "prompt": "Quero um ecossistema bonito para colocar animais variados.", "expected": null, "expectedAction": "clarification" },
+    { "id": "pt-18", "prompt": "Faça um ambiente verde e agradável, sem outra descrição.", "expected": null, "expectedAction": "clarification" },
+    { "id": "pt-19", "prompt": "Um lugar natural com água, mas não sei se é rio, lago ou mar.", "expected": null, "expectedAction": "clarification" },
+    { "id": "pt-20", "prompt": "Uma paisagem com árvores e alguns animais, clima não informado.", "expected": null, "expectedAction": "clarification" }
+  ]
+}
