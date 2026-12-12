@@ -32,9 +32,12 @@ module.exports = function handler(req, res) {
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ error: { code: 'ORIGIN_DENIED', message: 'Origem não autorizada.' } }));
   }
-  if (!['GET', 'POST', 'OPTIONS', 'HEAD'].includes(req.method)) {
+  // Private article deletion still goes through the library's bearer-key check.
+  const articleResource = /^\/api\/v1\/articles\/[a-f0-9-]{36}\/?$/i.test(new URL(req.url, 'http://localhost').pathname);
+  const allowedMethods = articleResource ? ['GET', 'POST', 'OPTIONS', 'HEAD', 'DELETE'] : ['GET', 'POST', 'OPTIONS', 'HEAD'];
+  if (!allowedMethods.includes(req.method)) {
     res.statusCode = 405;
-    res.setHeader('Allow', 'GET, POST, OPTIONS, HEAD');
+    res.setHeader('Allow', allowedMethods.join(', '));
     return res.end();
   }
   if (!app) {
