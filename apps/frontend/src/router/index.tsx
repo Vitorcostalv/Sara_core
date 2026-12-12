@@ -9,6 +9,7 @@ export const appRouter = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/ecology" replace /> },
       { path: "ecology", element: <EcologyPage /> },
+      { path: "artigos", lazy: async () => ({ Component: (await import("../pages/ArticleLibraryPage")).ArticleLibraryPage }) },
     ]
   }
 ]);

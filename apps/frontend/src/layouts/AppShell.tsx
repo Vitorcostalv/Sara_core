@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState, type PropsWithChildren } from "react";
 import { DeviceMobile, DownloadSimple, Info, Leaf, PresentationChart, X } from "@phosphor-icons/react";
 import { useUiStore } from "../state/ui.store";
@@ -62,6 +63,7 @@ export function AppShell({ children }: PropsWithChildren) {
         </div>
 
         <div className="app-header__status" aria-label="Ações do sistema">
+          <Link to="/artigos" className="status-chip status-chip--quiet">Artigos</Link>
           <span
             className={`status-chip status-chip--quiet status-chip--network${online ? "" : " status-chip--offline"}`}
           >

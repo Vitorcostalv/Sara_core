@@ -1,3 +1,4 @@
+import { checkPrivateArticles } from "./article-library-smoke.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "node:net";
@@ -27,7 +28,8 @@ const backendPort = await freePort();
 const frontendPort = await freePort();
 const api = `http://127.0.0.1:${backendPort}/api/v1`;
 const web = `http://127.0.0.1:${frontendPort}`;
-const environment = { ...process.env, BACKEND_HOST: "127.0.0.1", BACKEND_PORT: String(backendPort),
+const articleKey = "local-browser-fixture-no-production-use-012345";
+const environment = { ...process.env, SARA_ARTICLE_LIBRARY_KEY: articleKey, SARA_ARTICLE_ALLOW_LLM: "false", BACKEND_HOST: "127.0.0.1", BACKEND_PORT: String(backendPort),
   CORS_ORIGINS: web, CORS_ORIGIN: web, VITE_API_BASE_URL: api };
 const services = [];
 let browser;
@@ -117,6 +119,7 @@ try {
   await failedStart.getByTestId("offline-disclosure").waitFor();
   await failedStart.close();
 
+  await checkPrivateArticles(page, web, api, articleKey);
   const opening = page.waitForResponse(r => r.url() === `${api}/ecology/simulate-prompt` && r.request().method() === "POST");
   await page.goto(`${web}/ecology`);
   const openingData = (await (await opening).json()).data;
