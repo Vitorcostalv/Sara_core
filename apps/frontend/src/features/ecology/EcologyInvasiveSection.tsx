@@ -117,6 +117,8 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
   const [result, setResult] = useState<InvasiveScenarioResult | null>(null);
   const [faunaSpecies, setFaunaSpecies] = useState<SpeciesDefinition[]>([]);
   const [phaseIndex, setPhaseIndex] = useState(0);
+  const [chartPick, setChartPick] = useState<{ result: InvasiveScenarioResult; id: string } | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offlineDisclosure, setOfflineDisclosure] = useState<string | null>(null);
@@ -138,6 +140,7 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
     setFaunaEvents([]);
     setInspected(null);
     setPhaseIndex(0);
+    setIsPlaying(false);
     setError(null);
     setOfflineDisclosure(null);
   };
@@ -255,6 +258,53 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
   }, [result]);
   const impactedNatives = (result?.nativeImpacts ?? []).filter((i) => i.effect !== "none");
 
+  useEffect(() => {
+    if (!isPlaying || !result) return;
+    const timer = window.setInterval(() => {
+      setPhaseIndex((current) => {
+        if (current >= result.phases.length - 1) {
+          setIsPlaying(false);
+          return current;
+        }
+        return current + 1;
+      });
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, result]);
+
+  const replayPhase = (index: number) => {
+    setPhaseIndex(Math.max(0, Math.min((result?.phases.length ?? 1) - 1, index)));
+  };
+  const chartSpeciesId = chartPick && chartPick.result === result ? chartPick.id : invaderId ?? "";
+  const chartSpeciesName = speciesNames.get(chartSpeciesId) ?? result?.invaderProfile.displayName ?? "";
+  const replaySeries = projection?.snapshots.map((snapshot) => ({
+    introduced: snapshot.populations[chartSpeciesId],
+    control: chartSpeciesId === invaderId ? 0 : snapshot.controlPopulations[chartSpeciesId],
+  })) ?? [];
+  const chartPhase = replaySeries[phaseIndex];
+  const chartLinks = projection?.network.filter((link) => link.predatorId === chartSpeciesId || link.preyId === chartSpeciesId) ?? [];
+  const chartActions = projection?.actions.filter((action) => action.targetSpeciesId === chartSpeciesId) ?? [];
+  const chartWidth = 560;
+  const chartHeight = 180;
+  const chartLeft = 38;
+  const chartRight = chartWidth - 12;
+  const chartTop = 16;
+  const chartBottom = chartHeight - 30;
+  const chartMaximum = Math.max(1, ...replaySeries.flatMap((point) => [point.introduced, point.control].filter((value): value is number => typeof value === "number")));
+  const chartX = (index: number) => chartLeft + (replaySeries.length <= 1 ? 0 : index * (chartRight - chartLeft) / (replaySeries.length - 1));
+  const chartY = (value: number) => chartBottom - value / chartMaximum * (chartBottom - chartTop);
+  const chartPath = (key: "introduced" | "control") => replaySeries.flatMap((point, index) => typeof point[key] === "number"
+    ? [`${index === 0 || typeof replaySeries[index - 1]?.[key] !== "number" ? "M" : "L"}${chartX(index)},${chartY(point[key])}`]
+    : []).join(" ");
+  const projectedChanges = phaseIndex > 0 && projection?.snapshots[phaseIndex] && projection.snapshots[phaseIndex - 1]
+    ? Object.entries(projection.snapshots[phaseIndex]!.populations).flatMap(([id, population]) => {
+      const previous = projection.snapshots[phaseIndex - 1]!.populations[id];
+      return previous !== undefined && previous !== population
+        ? [{ id, before: previous, after: population }]
+        : [];
+    })
+    : [];
+
   return (
     <div className="page-stack">
       {initialScenario && result === initialScenario.result && !offlineDisclosure ? <p className="signal-message" role="status">Descrição interpretada como introdução de {initialScenario.speciesText}. O cenário abaixo mostra a explicação e as fases projetadas.</p> : null}
@@ -271,6 +321,16 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
         .invasive-delta-row__value { display: grid; justify-items: end; gap: 0.03rem; font-weight: 700; }
         .invasive-delta-row__value small { font-size: 0.62rem; font-weight: 500; }
         .invasive-scrubber { width: 100%; accent-color: #9c6f3d; }
+        .invasive-replay-controls { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.65rem 0; }
+        .invasive-replay-controls button { min-height: 2.5rem; padding: 0.35rem 0.7rem; border: 1px solid rgba(125,88,55,0.22); border-radius: 0.5rem; background: #fff8ed; color: #553622; font: inherit; cursor: pointer; }
+        .invasive-replay-controls button:disabled { opacity: 0.5; cursor: default; }
+        .invasive-replay-chart { display: block; width: 100%; height: auto; max-height: 15rem; overflow: visible; }
+        .invasive-replay-legend { display: flex; flex-wrap: wrap; gap: 0.9rem; margin: 0.25rem 0 0; font-size: 0.78rem; }
+        .invasive-replay-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+        .invasive-replay-legend i { width: 0.9rem; height: 0.2rem; background: #a94d38; }
+        .invasive-replay-legend .control i { background: #587e9a; }
+        .invasive-projected-events { margin: 0.6rem 0; padding-left: 1.2rem; font-size: 0.8rem; }
+        @media (max-width: 560px) { .invasive-phase-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .invasive-replay-controls button { flex: 1 1 42%; } }
         .invasive-phase-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
         .invasive-phase-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; margin: 0.7rem 0; }
         .invasive-phase-tab { display: grid; gap: 0.1rem; min-width: 0; padding: 0.48rem 0.38rem; border: 1px solid rgba(125,88,55,0.16); border-radius: 0.5rem; background: rgba(255,248,237,0.7); color: #6b4a34; font: inherit; font-size: 0.68rem; cursor: pointer; }
@@ -641,12 +701,19 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
                     type="button"
                     className={`invasive-phase-tab${phaseIndex === index ? " is-active" : ""}`}
                     aria-pressed={phaseIndex === index}
-                    onClick={() => setPhaseIndex(index)}
+                    onClick={() => { setIsPlaying(false); setPhaseIndex(index); }}
                   >
                     <strong>{entry.label}</strong>
                     <small>{entry.tSeconds} s</small>
                   </button>
                 ))}
+              </div>
+              <div className="invasive-replay-controls" role="group" aria-label="Controles do replay projetado">
+                <button type="button" onClick={() => { if (phaseIndex >= result.phases.length - 1) setPhaseIndex(0); setIsPlaying(true); }} disabled={isPlaying}>Play</button>
+                <button type="button" onClick={() => setIsPlaying(false)} disabled={!isPlaying}>Pausa</button>
+                <button type="button" onClick={() => { setIsPlaying(false); setPhaseIndex(0); }}>Reiniciar</button>
+                <button type="button" onClick={() => { setIsPlaying(false); replayPhase(phaseIndex - 1); }} disabled={phaseIndex === 0}>Fase anterior</button>
+                <button type="button" onClick={() => { setIsPlaying(false); replayPhase(phaseIndex + 1); }} disabled={phaseIndex >= result.phases.length - 1}>Fase seguinte</button>
               </div>
               <input
                 type="range"
@@ -655,9 +722,46 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
                 max={result.phases.length - 1}
                 step={1}
                 value={phaseIndex}
-                onChange={(e) => setPhaseIndex(Number(e.target.value))}
+                onChange={(e) => { setIsPlaying(false); setPhaseIndex(Number(e.target.value)); }}
                 aria-label="Percorrer fases projetadas"
               />
+              {replaySeries.length > 0 ? (
+                <>
+                  <label className="ui-input-field">
+                    <span className="ui-input-field__label">Espécie no gráfico</span>
+                    <select className="ui-input" value={chartSpeciesId} onChange={(event) => setChartPick({ result, id: event.target.value })}>
+                      {[...speciesNames].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                  </label>
+                  <svg className="invasive-replay-chart" viewBox={`0 0 ${chartWidth} ${chartHeight}`} role="img" aria-label={`População projetada de ${chartSpeciesName}: introdução e controle sem introdução, fase ${phaseIndex + 1} de ${replaySeries.length}`}>
+                    {[0, 0.5, 1].map((fraction) => {
+                      const y = chartBottom - fraction * (chartBottom - chartTop);
+                      return <g key={fraction}><line x1={chartLeft} x2={chartRight} y1={y} y2={y} stroke="rgba(125,88,55,0.15)" /><text x={chartLeft - 7} y={y + 4} textAnchor="end" fontSize="11" fill="#80644e">{Math.round(chartMaximum * fraction)}</text></g>;
+                    })}
+                    <path d={chartPath("introduced")} fill="none" stroke="#a94d38" strokeWidth="3" />
+                    <path d={chartPath("control")} fill="none" stroke="#587e9a" strokeWidth="3" />
+                    {replaySeries.map((point, index) => <g key={index} onClick={() => { setIsPlaying(false); setPhaseIndex(index); }} style={{ cursor: "pointer" }}>
+                      {point.introduced !== undefined ? <circle data-chart-series="introduced" data-population={point.introduced} data-phase={index} cx={chartX(index)} cy={chartY(point.introduced)} r={index === phaseIndex ? 6 : 4} fill="#a94d38" /> : null}
+                      {point.control !== undefined ? <circle data-chart-series="control" data-population={point.control} data-phase={index} cx={chartX(index)} cy={chartY(point.control)} r={index === phaseIndex ? 6 : 4} fill="#587e9a" /> : null}
+                    </g>)}
+                    {replaySeries.map((_, index) => <text key={`phase-${index}`} x={chartX(index)} y={chartHeight - 7} textAnchor="middle" fontSize="10" fill="#80644e">{result.phases[index]?.label ?? index + 1}</text>)}
+                  </svg>
+                  <p className="invasive-replay-legend"><span><i />Com introdução</span><span className="control"><i />Sem introdução (controle)</span></p>
+                  {typeof chartPhase?.introduced === "number" && typeof chartPhase.control === "number" ? (
+                    <p data-testid="invasion-chart-delta"><strong>{chartSpeciesName} nesta fase:</strong> {chartPhase.introduced} com introdução · {chartPhase.control} no controle · {differenceFromControl(chartPhase.introduced, chartPhase.control)}.</p>
+                  ) : null}
+                  <details>
+                    <summary>O que o motor considerou para {chartSpeciesName}?</summary>
+                    <p>Relações registradas na rede do modelo. Um elo não comprova uma captura nesta fase.</p>
+                    {chartLinks.length ? <ul>{chartLinks.map((link) => <li key={link.predatorId + ":" + link.preyId}>{speciesNames.get(link.predatorId) ?? link.predatorId} → {speciesNames.get(link.preyId) ?? link.preyId}</li>)}</ul> : <p>Nenhum elo de predação registrado para esta espécie.</p>}
+                    {chartActions.length > 0 ? <><p>Sinais do resultado projetado, não causas isoladas por fase:</p><ul>{chartActions.map((action) => <li key={action.id}>{action.reason}</li>)}</ul></> : null}
+                  </details>
+                  <div aria-live="polite">
+                    <strong>Mudanças projetadas entre fases</strong>
+                    {phaseIndex === 0 ? <p>Esta é a fase inicial; ainda não há uma fase anterior para comparar.</p> : projectedChanges.length > 0 ? <ul className="invasive-projected-events">{projectedChanges.map((change) => <li key={change.id}>{speciesNames.get(change.id) ?? change.id}: população projetada de {change.before} para {change.after} indivíduos.</li>)}</ul> : <p>Não há mudanças de população registradas entre estas fases.</p>}
+                  </div>
+                </>
+              ) : null}
               {phase ? (
                 <>
                   <div className="invasive-phase-head">
@@ -679,8 +783,8 @@ export function EcologyInvasiveSection({ initialOfflineScenarioId, initialScenar
                         </span>
                         <span className="invasive-delta-row__value">
                           {invaderPopulation} {invaderPopulation === 1 ? "indivíduo" : "indivíduos"}
-                          {phaseSnapshot ? (
-                            <small>{differenceFromControl(invaderPopulation, phaseSnapshot.controlPopulations[result.invader.id] ?? 0)}</small>
+                          {phaseSnapshot?.controlPopulations[result.invader.id] !== undefined ? (
+                            <small>{differenceFromControl(invaderPopulation, phaseSnapshot.controlPopulations[result.invader.id]!)}</small>
                           ) : null}
                         </span>
                       </div>

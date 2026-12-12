@@ -98,8 +98,9 @@ try {
       const row = page.locator(`.invasive-delta-row[data-species-id="${id}"]`);
       const shown = await row.locator(".invasive-delta-row__value").innerText();
       assert.equal(shown.split("\n")[0], `${population} ${population === 1 ? "indivíduo" : "indivíduos"}`);
-      const delta = population - (snapshot.controlPopulations[id] ?? 0);
-      assert.equal(await row.locator(".invasive-delta-row__value small").innerText(),
+      const delta = snapshot.controlPopulations[id] === undefined ? undefined : population - snapshot.controlPopulations[id];
+      if (delta === undefined) assert.equal(await row.locator(".invasive-delta-row__value small").count(), 0);
+      else assert.equal(await row.locator(".invasive-delta-row__value small").innerText(),
         `${delta < 0 ? "−" : delta > 0 ? "+" : ""}${Math.abs(delta)} vs. controle`);
     }
     await Promise.all([data.invader.id, "capivara"].map((id) =>
@@ -135,6 +136,18 @@ try {
   assert.equal(await page.getByTestId("offline-disclosure").count(), 0);
   await page.getByRole("heading", { name: "Fases projetadas" }).waitFor();
   await page.getByText("nenhum predador registrado na rede", { exact: true }).waitFor();
+  assert.ok(await page.getByRole("button", {name:"Play", exact:true}).count());
+  await page.getByRole("button", {name:"Reiniciar", exact:true}).click();
+  await page.getByRole("button", {name:"Fase seguinte", exact:true}).click();
+  assert.equal(await page.locator(".invasive-phase-tab").nth(1).getAttribute("aria-pressed"), "true");
+  await page.getByRole("button", {name:"Fase anterior", exact:true}).click();
+  assert.equal(await page.locator(".invasive-phase-tab").first().getAttribute("aria-pressed"), "true");
+  await page.getByRole("button", {name:"Play", exact:true}).click();
+  await page.locator('.invasive-phase-tab[aria-pressed="true"]').nth(0).waitFor();
+  await page.waitForTimeout(2_000);
+  assert.equal(await page.locator(".invasive-phase-tab").nth(1).getAttribute("aria-pressed"), "true");
+  await page.getByRole("button", {name:"Pausa", exact:true}).click();
+  await page.getByRole("button", {name:"Reiniciar", exact:true}).click();
   await projectedPhase(introduced.result, 1);
   await projectedPhase(introduced.result, 0);
   await page.screenshot({path:resolve(artifacts,"invasion-from-description.png"),fullPage:true});
@@ -172,6 +185,7 @@ try {
   await page.locator("canvas").first().waitFor();
   assert.ok(data.nativeSpecies.length > 0);
   assert.equal(data.predationReasoning.source, "rules");
+  await page.getByText("Explicação por regras locais", {exact:true}).waitFor();
   await projectedPhase(data, 1);
   await projectedPhase(data, 0);
   await projectedPhase(data, data.phases.length - 1);
@@ -186,6 +200,8 @@ try {
   const nativeId = "capivara";
   fixture.nativeSpecies.find((species) => species.id === nativeId).populationTarget = 2;
   fixture.nativeImpacts.find((impact) => impact.speciesId === nativeId).baselinePopulation = 2;
+  fixture.predationDynamics.snapshots[0].populations[fixture.invader.id] = 2;
+  fixture.predationDynamics.snapshots.at(-1).populations[fixture.invader.id] = 0;
   fixture.predationDynamics.snapshots[0].populations[nativeId] = 2;
   fixture.predationDynamics.snapshots[0].controlPopulations[nativeId] = 2;
   fixture.predationDynamics.snapshots.at(-1).populations[nativeId] = 0;
@@ -199,6 +215,15 @@ try {
   assert.equal((await fixtureResponse).status(), 200);
   await projectedPhase(fixture, 0);
   await projectedPhase(fixture, fixture.phases.length - 1);
+  await page.getByRole("combobox", {name: "Espécie no gráfico"}).selectOption(nativeId);
+  assert.match(await page.getByTestId("invasion-chart-delta").innerText(), /0 com introdução · 1 no controle · −1 vs\. controle/);
+  const introducedChart = page.locator('[data-chart-series="introduced"][data-phase="0"]');
+  const controlFinalChart = page.locator('[data-chart-series="control"]').last();
+  const introducedFinalChart = page.locator('[data-chart-series="introduced"]').last();
+  assert.equal(await introducedChart.getAttribute("data-population"), "2");
+  assert.equal(await controlFinalChart.getAttribute("data-population"), "1");
+  assert.equal(await introducedFinalChart.getAttribute("data-population"), "0");
+  await scenePopulation(fixture.invader.id, 0, Date.now());
   const finalNativeRow = page.locator(`.invasive-delta-row[data-species-id="${nativeId}"] .invasive-delta-row__value`);
   assert.equal(await finalNativeRow.innerText(), "0 indivíduos\n−1 vs. controle");
   await projectedPhase(fixture, 0);
